@@ -1,0 +1,44 @@
+"""Runtime configuration loaded from environment variables."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def _parse_admin_ids(raw: str) -> set[int]:
+    ids: set[int] = set()
+    for part in raw.replace(";", ",").split(","):
+        part = part.strip()
+        if part:
+            ids.add(int(part))
+    return ids
+
+
+@dataclass(frozen=True)
+class Config:
+    bot_token: str
+    admin_ids: set[int]
+    payment_provider_token: str
+    currency: str
+    db_path: str
+
+    @property
+    def payments_enabled(self) -> bool:
+        return bool(self.payment_provider_token)
+
+
+def load_config() -> Config:
+    token = os.getenv("BOT_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError("BOT_TOKEN is not set. Copy .env.example to .env and fill it in.")
+    return Config(
+        bot_token=token,
+        admin_ids=_parse_admin_ids(os.getenv("ADMIN_IDS", "")),
+        payment_provider_token=os.getenv("PAYMENT_PROVIDER_TOKEN", "").strip(),
+        currency=os.getenv("CURRENCY", "EUR").strip().upper(),
+        db_path=os.getenv("DB_PATH", "shop.db").strip(),
+    )
