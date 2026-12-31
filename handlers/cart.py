@@ -1,6 +1,8 @@
 """Cart management, checkout and payment."""
 from __future__ import annotations
 
+import json
+
 from aiogram import Bot, F, Router
 from aiogram.types import (
     CallbackQuery,
@@ -11,7 +13,7 @@ from aiogram.types import (
 
 import keyboards as kb
 from config import Config
-from database import Database
+from database import CartLine, Database
 from utils import format_price
 
 router = Router(name="cart")
@@ -163,6 +165,61 @@ async def pay_manual(call: CallbackQuery, db: Database, config: Config, bot: Bot
             # An admin who never started the bot cannot be messaged; skip quietly.
             pass
     await call.answer()
+
+
+@router.message(F.web_app_data)
+async def on_webapp_order(message: Message, db: Database, config: Config, bot: Bot) -> None:
+    """Order submitted from the Telegram Mini App (webapp/)."""
+    try:
+        payload = json.loads(message.web_app_data.data)
+    except (json.JSONDecodeError, TypeError):
+        await message.answer("Commande illisible. Réessayez depuis la boutique.")
+        return
+    if payload.get("type") != "order" or not payload.get("items"):
+        await message.answer("Commande vide ou invalide.")
+        return
+
+    # NOTE: the Mini App catalog is client-side; for production, re-price each
+    # item server-side against a trusted source before creating the order.
+    lines: list[CartLine] = []
+    for item in payload["items"]:
+        try:
+            lines.append(
+                CartLine(
+                    product_id=0,
+                    name=str(item["name"])[:120],
+                    price=int(item["price"]),
+                    quantity=max(1, int(item["qty"])),
+                )
+            )
+        except (KeyError, ValueError, TypeError):
+            continue
+    if not lines:
+        await message.answer("Aucun article valide dans la commande.")
+        return
+
+    order_id = await db.create_order(message.from_user.id, message.from_user.username, lines)
+    total = sum(ln.subtotal for ln in lines)
+    summary = "\n".join(
+        f"• {ln.name} ×{ln.quantity} — {format_price(ln.subtotal, config.currency)}"
+        for ln in lines
+    )
+    await message.answer(
+        f"🧾 <b>Commande #{order_id}</b>\n\n{summary}\n\n"
+        f"<b>Total : {format_price(total, config.currency)}</b>\n\n"
+        "Un administrateur va vous contacter pour le paiement et la livraison.",
+    )
+    username = f"@{message.from_user.username}" if message.from_user.username else "(sans pseudo)"
+    for admin_id in config.admin_ids:
+        try:
+            await bot.send_message(
+                admin_id,
+                f"🔔 Commande Mini App #{order_id}\n"
+                f"Client : {username} (id {message.from_user.id})\n"
+                f"Total : {format_price(total, config.currency)}",
+            )
+        except Exception:
+            pass
 
 
 @router.pre_checkout_query()

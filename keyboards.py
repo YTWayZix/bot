@@ -1,16 +1,22 @@
 """Inline keyboard builders."""
 from __future__ import annotations
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    WebAppInfo,
+)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from database import CartLine, Category, Product
 from utils import format_price
 
 
-def main_menu(is_admin: bool) -> InlineKeyboardMarkup:
+def main_menu(is_admin: bool, webapp_url: str | None = None) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="🛍 Boutique", callback_data="catalog")
+    if webapp_url:
+        kb.button(text="🚀 Ouvrir la boutique", web_app=WebAppInfo(url=webapp_url))
+    kb.button(text="🛍 Catalogue (chat)", callback_data="catalog")
     kb.button(text="🧺 Mon panier", callback_data="cart")
     if is_admin:
         kb.button(text="⚙️ Admin", callback_data="admin")

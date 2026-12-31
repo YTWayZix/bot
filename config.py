@@ -25,10 +25,15 @@ class Config:
     payment_provider_token: str
     currency: str
     db_path: str
+    webapp_url: str
 
     @property
     def payments_enabled(self) -> bool:
         return bool(self.payment_provider_token)
+
+    @property
+    def webapp_enabled(self) -> bool:
+        return self.webapp_url.startswith("https://")
 
 
 def load_config() -> Config:
@@ -41,4 +46,5 @@ def load_config() -> Config:
         payment_provider_token=os.getenv("PAYMENT_PROVIDER_TOKEN", "").strip(),
         currency=os.getenv("CURRENCY", "EUR").strip().upper(),
         db_path=os.getenv("DB_PATH", "shop.db").strip(),
+        webapp_url=os.getenv("WEBAPP_URL", "").strip(),
     )

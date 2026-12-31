@@ -23,18 +23,19 @@ WELCOME = (
 )
 
 
+def _menu_markup(user_id: int, config: Config):
+    url = config.webapp_url if config.webapp_enabled else None
+    return kb.main_menu(_is_admin(user_id, config), url)
+
+
 @router.message(CommandStart())
 async def cmd_start(message: Message, config: Config) -> None:
-    await message.answer(
-        WELCOME, reply_markup=kb.main_menu(_is_admin(message.from_user.id, config))
-    )
+    await message.answer(WELCOME, reply_markup=_menu_markup(message.from_user.id, config))
 
 
 @router.callback_query(F.data == "menu")
 async def show_menu(call: CallbackQuery, config: Config) -> None:
-    await call.message.edit_text(
-        WELCOME, reply_markup=kb.main_menu(_is_admin(call.from_user.id, config))
-    )
+    await call.message.edit_text(WELCOME, reply_markup=_menu_markup(call.from_user.id, config))
     await call.answer()
 
 
