@@ -239,11 +239,8 @@ async def on_paid(message: Message, db: Database, config: Config, bot: Bot) -> N
         return
     await db.set_order_status(order_id, "paid")
     # Decrement stock for each ordered line.
-    items = await db.conn.execute_fetchall(
-        "SELECT product_id, quantity FROM order_items WHERE order_id = ?", (order_id,)
-    )
-    for item in items:
-        if item["product_id"] is not None:
+    for item in await db.order_items(order_id):
+        if item["product_id"]:
             await db.decrement_stock(item["product_id"], item["quantity"])
     await db.clear_cart(message.from_user.id)
     await message.answer(

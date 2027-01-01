@@ -24,7 +24,7 @@ class Config:
     admin_ids: set[int]
     payment_provider_token: str
     currency: str
-    db_path: str
+    database_url: str
     webapp_url: str
 
     @property
@@ -40,11 +40,14 @@ def load_config() -> Config:
     token = os.getenv("BOT_TOKEN", "").strip()
     if not token:
         raise RuntimeError("BOT_TOKEN is not set. Copy .env.example to .env and fill it in.")
+    dsn = os.getenv("DATABASE_URL", "").strip()
+    if not dsn:
+        raise RuntimeError("DATABASE_URL is not set (PostgreSQL connection string).")
     return Config(
         bot_token=token,
         admin_ids=_parse_admin_ids(os.getenv("ADMIN_IDS", "")),
         payment_provider_token=os.getenv("PAYMENT_PROVIDER_TOKEN", "").strip(),
         currency=os.getenv("CURRENCY", "EUR").strip().upper(),
-        db_path=os.getenv("DB_PATH", "shop.db").strip(),
+        database_url=dsn,
         webapp_url=os.getenv("WEBAPP_URL", "").strip(),
     )

@@ -10,7 +10,7 @@ Bot Telegram de boutique (catalogue, panier, commande, paiement, admin) en Pytho
 - Paiement par carte via Telegram Payments (si `PAYMENT_PROVIDER_TOKEN` fourni).
 - Paiement manuel : la commande est notifiée aux admins pour suivi.
 - Panneau admin : catégories, produits (ajout, masquer, supprimer), commandes.
-- Stockage SQLite, prix en centimes (pas de flottant).
+- Stockage PostgreSQL (asyncpg), prix en centimes (pas de flottant).
 
 ## Installation
 
@@ -30,7 +30,7 @@ python bot.py
 | `ADMIN_IDS` | IDs Telegram admins, séparés par des virgules. |
 | `PAYMENT_PROVIDER_TOKEN` | Jeton paiement (@BotFather > Payments). Vide = paiement manuel seul. |
 | `CURRENCY` | Devise ISO 4217 (EUR, USD, …). |
-| `DB_PATH` | Fichier SQLite. |
+| `DATABASE_URL` | Chaîne PostgreSQL (Railway: `${{Postgres.DATABASE_URL}}`). |
 
 ## Utilisation
 
@@ -53,5 +53,6 @@ handlers/
 
 ## Notes
 
-- Testé pour la logique DB et la compilation ; nécessite un vrai `BOT_TOKEN` pour tourner.
+- Déploiement Railway: service bot (worker via Procfile) + base Postgres.
+- Testé: flux DB sur PostgreSQL réel + compilation. Nécessite `BOT_TOKEN` et `DATABASE_URL` pour tourner.
 - Pour les paiements carte, activez un fournisseur via @BotFather et testez d'abord avec un provider de test (ex. Stripe test).

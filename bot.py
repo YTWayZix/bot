@@ -21,7 +21,7 @@ logging.basicConfig(
 
 async def main() -> None:
     config = load_config()
-    db = Database(config.db_path)
+    db = Database(config.database_url)
     await db.connect()
 
     bot = Bot(
