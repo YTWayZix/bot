@@ -204,6 +204,25 @@ async def on_webapp_order(message: Message, db: Database, config: Config, bot: B
         f"• {ln.name} ×{ln.quantity} — {format_price(ln.subtotal, config.currency)}"
         for ln in lines
     )
+
+    # Payments on: send a card invoice straight away (auto-confirmed by
+    # the successful_payment handler). Otherwise fall back to manual follow-up.
+    if config.payments_enabled:
+        await message.answer(
+            f"🧾 <b>Commande #{order_id}</b>\n\n{summary}\n\n"
+            f"<b>Total : {format_price(total, config.currency)}</b>"
+        )
+        await bot.send_invoice(
+            chat_id=message.from_user.id,
+            title=f"Commande #{order_id}",
+            description="Paiement de votre commande en boutique.",
+            payload=f"order:{order_id}",
+            provider_token=config.payment_provider_token,
+            currency=config.currency,
+            prices=[LabeledPrice(label=f"Commande #{order_id}", amount=total)],
+        )
+        return
+
     await message.answer(
         f"🧾 <b>Commande #{order_id}</b>\n\n{summary}\n\n"
         f"<b>Total : {format_price(total, config.currency)}</b>\n\n"
