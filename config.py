@@ -26,6 +26,9 @@ class Config:
     currency: str
     database_url: str
     webapp_url: str
+    paypal_client_id: str
+    paypal_secret: str
+    crypto_addresses: dict  # method -> address, e.g. {"btc": "bc1..."}
 
     @property
     def payments_enabled(self) -> bool:
@@ -34,6 +37,13 @@ class Config:
     @property
     def webapp_enabled(self) -> bool:
         return self.webapp_url.startswith("https://")
+
+    @property
+    def paypal_enabled(self) -> bool:
+        return bool(self.paypal_client_id and self.paypal_secret)
+
+    def crypto_address(self, method: str) -> str | None:
+        return self.crypto_addresses.get(method) or None
 
 
 def load_config() -> Config:
@@ -50,4 +60,10 @@ def load_config() -> Config:
         currency=os.getenv("CURRENCY", "EUR").strip().upper(),
         database_url=dsn,
         webapp_url=os.getenv("WEBAPP_URL", "").strip(),
+        paypal_client_id=os.getenv("PAYPAL_CLIENT_ID", "").strip(),
+        paypal_secret=os.getenv("PAYPAL_SECRET", "").strip(),
+        crypto_addresses={
+            m: os.getenv(f"CRYPTO_ADDR_{m.upper()}", "").strip()
+            for m in ("btc", "eth", "ltc", "sol")
+        },
     )

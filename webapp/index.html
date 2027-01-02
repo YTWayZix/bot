@@ -97,15 +97,36 @@
       <div class="lbl">Solde disponible</div>
       <div class="bal" id="wallet-balance">0,00 €</div>
     </div>
+
     <div class="ctrl" style="display:block">
-      <div class="label">MOYENS DE PAIEMENT</div>
-      <div class="pay-opts">
-        <span class="tag">💳 Carte</span>
-        <span class="tag">🅿️ PayPal</span>
-        <span class="tag">🪙 Virement</span>
-      </div>
+      <div class="label">MONTANT À RECHARGER (€)</div>
+      <input id="topup-amount" type="number" min="1" step="1" value="15"
+             inputmode="decimal" placeholder="15"
+             style="width:100%;margin-top:6px;background:transparent;border:0;color:var(--txt);font-size:20px;font-weight:700;outline:none" />
     </div>
-    <p class="empty" style="padding:24px 0">Paiement traité à la validation de la commande par le vendeur.</p>
+
+    <div class="sec-head"><span class="ic">＋</span><h2 style="font-size:16px">Recharger</h2><span class="rule"></span></div>
+    <div class="list">
+      <button class="row" data-topup="card" style="cursor:pointer;text-align:left;width:100%">
+        <span style="font-size:22px">💳</span>
+        <div class="grow"><div class="name">Carte bancaire</div><div class="sub">Crédit immédiat</div></div>
+      </button>
+      <button class="row" data-topup="paypal" style="cursor:pointer;text-align:left;width:100%">
+        <span style="font-size:22px">🅿️</span>
+        <div class="grow"><div class="name">PayPal</div><div class="sub">+1 € de frais</div></div>
+      </button>
+    </div>
+
+    <div class="sec-head"><span class="ic">🪙</span><h2 style="font-size:16px">Recharger en crypto</h2><span class="rule"></span></div>
+    <div class="grid">
+      <button class="card" data-topup="btc" style="cursor:pointer"><div class="thumb">₿</div><div class="body"><div class="name">Bitcoin</div></div></button>
+      <button class="card" data-topup="eth" style="cursor:pointer"><div class="thumb">Ξ</div><div class="body"><div class="name">Ethereum</div></div></button>
+      <button class="card" data-topup="ltc" style="cursor:pointer"><div class="thumb">Ł</div><div class="body"><div class="name">Litecoin</div></div></button>
+      <button class="card" data-topup="sol" style="cursor:pointer"><div class="thumb">◎</div><div class="body"><div class="name">Solana</div></div></button>
+    </div>
+
+    <div class="sec-head"><h2 style="font-size:16px">Historique</h2><span class="rule"></span></div>
+    <div class="list" id="wallet-history"></div>
   </section>
 
   <!-- ===== NAV ===== -->

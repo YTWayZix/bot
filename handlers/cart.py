@@ -250,6 +250,24 @@ async def pre_checkout(query: PreCheckoutQuery, bot: Bot) -> None:
 @router.message(F.successful_payment)
 async def on_paid(message: Message, db: Database, config: Config, bot: Bot) -> None:
     payload = message.successful_payment.invoice_payload
+
+    # Wallet top-up paid by card: credit the balance. Payload: topup:<uid>:<amount>
+    if payload.startswith("topup:"):
+        try:
+            _, uid_s, amount_s = payload.split(":", 2)
+            uid, amount = int(uid_s), int(amount_s)
+        except (ValueError, IndexError):
+            return
+        if uid != message.from_user.id or amount <= 0:
+            return
+        charge_id = message.successful_payment.telegram_payment_charge_id
+        balance = await db.credit_wallet(uid, amount, "topup", f"card:{charge_id}")
+        await message.answer(
+            f"✅ Solde crédité de {format_price(amount, config.currency)}.\n"
+            f"Nouveau solde : {format_price(balance, config.currency)}"
+        )
+        return
+
     if not payload.startswith("order:"):
         return
     order_id = int(payload.split(":", 1)[1])
