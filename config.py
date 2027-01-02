@@ -29,6 +29,9 @@ class Config:
     paypal_client_id: str
     paypal_secret: str
     crypto_addresses: dict  # method -> address, e.g. {"btc": "bc1..."}
+    crypto_confirms: dict   # method -> required confirmations
+    crypto_poll_seconds: int
+    ethplorer_key: str
 
     @property
     def payments_enabled(self) -> bool:
@@ -66,4 +69,10 @@ def load_config() -> Config:
             m: os.getenv(f"CRYPTO_ADDR_{m.upper()}", "").strip()
             for m in ("btc", "eth", "ltc", "sol")
         },
+        crypto_confirms={
+            "btc": int(os.getenv("CRYPTO_CONFIRMS_BTC", "1")),
+            "eth": int(os.getenv("CRYPTO_CONFIRMS_ETH", "12")),
+        },
+        crypto_poll_seconds=int(os.getenv("CRYPTO_POLL_SECONDS", "60")),
+        ethplorer_key=os.getenv("ETHPLORER_KEY", "freekey").strip(),
     )

@@ -234,15 +234,66 @@
       } else {
         window.open(data.invoice_link, "_blank");
       }
+    } else if (status === 200 && data.method === "crypto") {
+      showCryptoPay(data);
     } else if (data.error === "card_unavailable") {
       toast("Paiement carte pas encore activé");
-    } else if (data.error && data.error.indexOf("crypto") === 0) {
-      toast("Crypto pas encore configuré");
+    } else if (data.error === "crypto_unconfigured" || data.error === "coin_unavailable") {
+      toast("Cette crypto n'est pas encore activée");
+    } else if (data.error === "price_unavailable") {
+      toast("Cours indisponible, réessaie");
     } else if (data.error && data.error.indexOf("paypal") === 0) {
       toast("PayPal pas encore configuré");
     } else {
       toast("Recharge indisponible");
     }
+  }
+
+  let cryptoPoll = null;
+  function showCryptoPay(d) {
+    if (cryptoPoll) { clearInterval(cryptoPoll); cryptoPoll = null; }
+    let ov = $("__crypto");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "__crypto";
+      ov.style.cssText = "position:fixed;inset:0;z-index:200;background:rgba(5,4,10,.92);display:flex;align-items:center;justify-content:center;padding:20px";
+      document.body.appendChild(ov);
+    }
+    const coin = (d.coin || "").toUpperCase();
+    ov.innerHTML = `
+      <div style="background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;max-width:360px;width:100%">
+        <div style="font-weight:800;font-size:18px;margin-bottom:4px">Payer en ${esc(coin)}</div>
+        <div style="color:var(--muted);font-size:13px;margin-bottom:14px">Envoie le montant EXACT à cette adresse. Le solde est crédité après ${d.confirmations_required} confirmation(s).</div>
+        <div style="color:var(--accent-2);font-weight:800;font-size:20px;margin-bottom:2px">${esc(d.amount_crypto)} ${esc(coin)}</div>
+        <div style="color:var(--muted);font-size:11px;margin-bottom:10px">Montant exact (unique à ta recharge)</div>
+        <div style="background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:10px;word-break:break-all;font-family:monospace;font-size:13px">${esc(d.address)}</div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="__ccopy" style="flex:1;border:0;background:var(--accent);color:#fff;font-weight:700;border-radius:10px;padding:10px;cursor:pointer">Copier l'adresse</button>
+        </div>
+        <div id="__cstatus" style="margin-top:12px;text-align:center;color:var(--muted);font-size:13px">En attente du paiement…</div>
+        <button id="__cclose" style="width:100%;margin-top:12px;border:1px solid var(--line);background:transparent;color:var(--txt);border-radius:10px;padding:10px;cursor:pointer">Fermer</button>
+      </div>`;
+    ov.querySelector("#__ccopy").addEventListener("click", () => {
+      navigator.clipboard && navigator.clipboard.writeText(d.address);
+      toast("Adresse copiée");
+    });
+    const close = () => { ov.remove(); if (cryptoPoll) clearInterval(cryptoPoll); cryptoPoll = null; };
+    ov.querySelector("#__cclose").addEventListener("click", close);
+    // Poll confirmation status.
+    cryptoPoll = setInterval(async () => {
+      const { status, data } = await api("/api/topup/status", { topup_id: d.topup_id });
+      if (status !== 200) return;
+      const el = $("__cstatus");
+      if (data.status === "confirmed") {
+        if (el) el.innerHTML = "✅ Paiement confirmé, solde crédité.";
+        balance = data.balance; updateCartDot(); refreshMe();
+        clearInterval(cryptoPoll); cryptoPoll = null;
+        setTimeout(close, 2500);
+      } else if (data.status === "expired") {
+        if (el) el.textContent = "⛔ Expiré. Relance une recharge.";
+        clearInterval(cryptoPoll); cryptoPoll = null;
+      }
+    }, 15000);
   }
 
   // ---- orders ----

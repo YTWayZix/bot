@@ -15,10 +15,13 @@ never credit a balance by itself.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
+import secrets
 import time
 import uuid
 from pathlib import Path
@@ -27,8 +30,11 @@ from urllib.parse import parse_qsl
 import aiohttp
 from aiohttp import web
 
+import crypto
 from config import load_config
 from database import CartLine, Database
+
+log = logging.getLogger("api")
 
 BASE = Path(__file__).resolve().parent
 WEBAPP_DIR = BASE / "webapp"
@@ -187,15 +193,60 @@ async def topup_handler(request: web.Request) -> web.Response:
         # TODO: create a PayPal order via the REST API and return approve URL.
         return web.json_response({"error": "paypal_unconfigured"}, status=503)
 
-    if method in ("btc", "eth", "ltc", "sol"):
+    if method in ("btc", "eth"):
         addr = cfg.crypto_address(method)
         if not addr:
             return web.json_response({"error": "crypto_unconfigured", "coin": method}, status=503)
-        # TODO: convert amount -> crypto via a price feed, store a unique
-        # expected amount, return address + crypto_amt; credit on confirmation.
-        return web.json_response({"error": "crypto_unconfigured", "coin": method}, status=503)
+        db: Database = request.app["db"]
+        try:
+            price = await crypto.eur_price(method)
+        except Exception as e:
+            log.warning("price feed failed: %s", e)
+            return web.json_response({"error": "price_unavailable"}, status=502)
+        base = crypto.base_amount_smallest(method, amount, price)
+        if base <= 0:
+            return web.json_response({"error": "amount_too_small"}, status=400)
+        # Pick a unique expected amount among this coin's pending intents.
+        pending = {int(t["pay_amount"]) for t in await db.list_pending_topups(method)}
+        expected = base
+        for _ in range(50):
+            cand = crypto.apply_offset(method, base, secrets.randbelow(crypto.OFFSET_RANGE[method]))
+            if cand not in pending:
+                expected = cand
+                break
+        topup_id = uuid.uuid4().hex
+        expires = int(time.time()) + TOPUP_TTL
+        await db.create_topup(
+            topup_id, uid, method, amount, expected, addr,
+            crypto.human_amount(method, expected), expires,
+        )
+        return web.json_response({
+            "method": "crypto", "coin": method, "topup_id": topup_id,
+            "address": addr, "amount_crypto": crypto.human_amount(method, expected),
+            "decimals": crypto.COINS[method]["decimals"],
+            "confirmations_required": cfg.crypto_confirms.get(method),
+            "expires_at": expires,
+        })
+
+    if method in ("ltc", "sol"):
+        return web.json_response({"error": "coin_unavailable", "coin": method}, status=503)
 
     return web.json_response({"error": "method"}, status=400)
+
+
+async def topup_status_handler(request: web.Request) -> web.Response:
+    body = await _read_json(request)
+    user = _auth(request, body)
+    if not user:
+        return web.json_response({"error": "auth"}, status=401)
+    db: Database = request.app["db"]
+    row = await db.get_topup(str(body.get("topup_id", "")))
+    if row is None or int(row["user_id"]) != int(user["id"]):
+        return web.json_response({"error": "not_found"}, status=404)
+    return web.json_response({
+        "status": row["status"],
+        "balance": await db.get_balance(int(user["id"])),
+    })
 
 
 async def create_invoice_link(cfg, title: str, description: str,
@@ -221,6 +272,42 @@ async def paypal_webhook(request: web.Request) -> web.Response:
     return web.json_response({"error": "unconfigured"}, status=503)
 
 
+async def crypto_watcher(app: web.Application) -> None:
+    """Poll pending crypto top-ups and credit them once confirmed on-chain.
+
+    Credits ONLY via confirm_topup (idempotent), from a verified on-chain match.
+    """
+    cfg = app["config"]
+    db: Database = app["db"]
+    interval = max(20, cfg.crypto_poll_seconds)
+    await asyncio.sleep(5)
+    while True:
+        try:
+            for coin in ("btc", "eth"):
+                if not cfg.crypto_address(coin):
+                    continue
+                min_conf = cfg.crypto_confirms.get(coin, 1)
+                for t in await db.list_pending_topups(coin):
+                    now = int(time.time())
+                    if t["expires_at"] and now > int(t["expires_at"]):
+                        await db.expire_topup(t["id"])
+                        continue
+                    try:
+                        txid = await crypto.find_payment(
+                            coin, t["address"], int(t["pay_amount"]),
+                            int(t["created_at"]), min_conf, cfg.ethplorer_key,
+                        )
+                    except Exception as e:
+                        log.warning("watch %s %s: %s", coin, t["id"], e)
+                        continue
+                    if txid:
+                        bal = await db.confirm_topup(t["id"], txid)
+                        log.info("topup %s confirmed tx=%s balance=%s", t["id"], txid, bal)
+        except Exception as e:  # keep the loop alive
+            log.warning("watcher loop error: %s", e)
+        await asyncio.sleep(interval)
+
+
 async def index_handler(request: web.Request) -> web.Response:
     return web.FileResponse(WEBAPP_DIR / "index.html")
 
@@ -235,8 +322,12 @@ def build_app() -> web.Application:
 
     async def on_start(a: web.Application) -> None:
         await a["db"].connect()
+        a["watcher"] = asyncio.create_task(crypto_watcher(a))
 
     async def on_clean(a: web.Application) -> None:
+        task = a.get("watcher")
+        if task:
+            task.cancel()
         await a["db"].close()
 
     app.on_startup.append(on_start)
@@ -246,6 +337,7 @@ def build_app() -> web.Application:
     app.router.add_post("/api/me", me_handler)
     app.router.add_post("/api/checkout", checkout_handler)
     app.router.add_post("/api/topup", topup_handler)
+    app.router.add_post("/api/topup/status", topup_status_handler)
     app.router.add_post("/api/webhook/paypal", paypal_webhook)
     app.router.add_get("/", index_handler)
     app.router.add_static("/", WEBAPP_DIR, show_index=False)
